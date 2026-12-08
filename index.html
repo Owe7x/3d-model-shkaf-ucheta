@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D-модель шкафа учёта</title>
+<meta name="claude:search" content="Интерактивная 3D-модель шкафа учёта электроэнергии 0,4 кВ: автомат 200 А, три трансформатора тока, счётчик, испытательная коробка, шина PEN и все провода. Модель можно вращать и приближать, а при клике на деталь или провод показывается, что это и куда он подключён. Шаги сборки включаются по одному. Похоже на интерактивную монтажную схему или 3D-чертёж электрощита.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: монтажный стенд — спокойно, точно, по-инженерному.
+   IDEA: щит на столе мастерской под лампой, рядом карточка с паспортом детали.
+   PICTURE: сам шкаф в 3D, крупно, провода в цветах фаз.
+   COLOUR and TYPE: графитовый фон, серый RAL 7035, сигнальный жёлтый; IBM Plex Sans.
+   LAYOUT: панель управления сверху, модель слева, карточка детали справа; на телефоне друг под другом. */
+:root{color-scheme:dark;--bg:#15191c;--panel:#1e2428;--line:#333c42;--ink:#eef1f2;--mut:#9aa6ad;--acc:#f2c200;--l1:#e6b800;--l2:#2e9e44;--l3:#d8432f;--n:#3b7be0}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{padding:18px max(3vw,16px) 10px;display:flex;flex-wrap:wrap;gap:6px 24px;align-items:baseline}
+h1{margin:0;font-size:clamp(22px,3vw,32px);line-height:1.1;font-weight:700;text-wrap:balance}
+header p{margin:0;color:var(--mut);font-size:14px}
+.bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:0 max(3vw,16px) 12px}
+.seg{display:flex;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:3px}
+.seg button{border:0;background:none;min-width:40px;min-height:38px;padding:0 10px;border-radius:7px;cursor:pointer;font-size:14px;color:var(--mut)}
+.seg button[aria-pressed=true]{background:var(--acc);color:#15191c;font-weight:600}
+.seg button:focus-visible,.chip:focus-visible,.lst button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.lbl{font-size:13px;color:var(--mut)}
+.chip{border:1px solid var(--line);background:var(--panel);border-radius:999px;min-height:38px;padding:0 14px;cursor:pointer;font-size:14px}
+.chip[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}
+</style>
+<header>
+  <h1>Шкаф учёта 0,4 кВ в 3D</h1>
+  <p>Крутите пальцем или мышью, щипок или колесо — приближение. Нажмите на деталь или провод.</p>
+</header>
+<div class="bar">
+  <span class="lbl">Шаг сборки</span>
+  <div class="seg" id="steps" role="group" aria-label="Шаг сборки"></div>
+  <div class="seg" id="views" role="group" aria-label="Вид">
+    <button data-v="iso" aria-pressed="true">3D</button><button data-v="front" aria-pressed="false">Спереди</button><button data-v="meter" aria-pressed="false">Отсек учёта</button><button data-v="ct" aria-pressed="false">ТТ</button>
+  </div>
+  <button class="chip" id="tDoor" aria-pressed="false">Дверь</button>
+  <button class="chip" id="tLab" aria-pressed="true">Подписи</button>
+</div>
+
+<style>
+main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:14px;padding:0 max(3vw,16px) 24px}
+#view{position:relative;height:min(78vh,760px);min-height:420px;border-radius:14px;overflow:hidden;background:radial-gradient(120% 90% at 50% 20%,#2a3338 0%,#171c1f 70%);border:1px solid var(--line);touch-action:none}
+#view canvas{display:block;width:100%;height:100%}
+#tags{position:absolute;inset:0;pointer-events:none}
+.tag{position:absolute;transform:translate(-50%,-50%);background:rgba(21,25,28,.82);border:1px solid var(--line);color:var(--ink);font-size:12.5px;padding:2px 8px;border-radius:6px;white-space:nowrap;pointer-events:auto;cursor:pointer}
+.tag.on{border-color:var(--acc);color:var(--acc)}
+#tip{position:absolute;pointer-events:none;background:#000c;color:#fff;font-size:13px;padding:3px 8px;border-radius:6px;display:none;white-space:nowrap}
+#cap{position:absolute;left:12px;bottom:12px;right:12px;font-size:14px;background:rgba(21,25,28,.85);border:1px solid var(--line);border-radius:10px;padding:8px 12px;max-width:560px}
+#cap b{color:var(--acc)}
+#err{position:absolute;inset:0;display:none;place-items:center;text-align:center;padding:24px;color:var(--mut)}
+aside{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:12px;max-height:min(78vh,760px);overflow:auto}
+aside h2{margin:0;font-size:22px;line-height:1.15}
+.kind{display:inline-block;font-size:12.5px;color:#15191c;background:var(--acc);border-radius:5px;padding:1px 7px;font-weight:600}
+aside p{margin:0;color:#d5dbde;font-size:15px}
+aside h3{margin:6px 0 0;font-size:14px;color:var(--mut);font-weight:600}
+.lst{display:flex;flex-direction:column;gap:6px}
+.lst button{display:grid;grid-template-columns:14px minmax(0,1fr);gap:4px 10px;text-align:left;border:1px solid var(--line);background:#182024;border-radius:9px;padding:8px 10px;cursor:pointer;font-size:14px;min-height:44px}
+.lst button:hover{border-color:var(--acc)}
+.sw{width:14px;height:14px;border-radius:50%;margin-top:3px;border:1px solid #0006}
+.lst small{grid-column:2;color:var(--mut);font-size:13px}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;font-size:14px}
+.kv dt{color:var(--mut)}.kv dd{margin:0}
+.warn{border-left:3px solid var(--acc);padding:6px 10px;background:#2a2a1a;border-radius:0 8px 8px 0;font-size:14px}
+.note{color:var(--mut);font-size:13px;padding:0 max(3vw,16px) 28px}
+#sbar{position:absolute;left:10px;right:10px;top:10px;display:none;align-items:center;gap:10px;background:rgba(21,25,28,.92);border:1px solid var(--acc);border-radius:10px;padding:6px 8px 6px 12px;font-size:14px}
+#sbar b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sbar button{border:0;background:var(--acc);color:#15191c;font-weight:600;border-radius:8px;min-height:36px;padding:0 12px;cursor:pointer}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}#view{height:64vh;height:64svh}aside{max-height:none;scroll-margin-top:12px}#sbar.on{display:flex}}
+@media(max-width:600px){header p{font-size:13px}.tag{font-size:11px;padding:1px 6px}.tag.minor{display:none!important}#cap{font-size:12.5px;padding:6px 10px;left:8px;right:8px;bottom:8px}.seg button{min-width:36px;padding:0 8px}}
+</style>
+<main>
+  <div id="view" aria-label="3D-модель шкафа">
+    <div id="tags"></div><div id="tip"></div>
+    <div id="sbar"><b id="sname"></b><button type="button" id="smore">Подробнее ↓</button></div>
+    <div id="cap"></div>
+    <div id="err">Не удалось запустить 3D: браузер не поддерживает WebGL или библиотека не загрузилась. Обновите страницу или откройте её в другом браузере.</div>
+  </div>
+  <aside id="info" aria-live="polite"></aside>
+</main>
+<p class="note">Модель условная: размеры и расположение приблизительные, сделаны для понимания схемы подключения. Конкретные модели аппаратов, сечения и нумерацию клемм сверяйте с проектом, ТУ и паспортами.</p>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const view=document.getElementById('view'),tagsEl=document.getElementById('tags'),tip=document.getElementById('tip'),info=document.getElementById('info'),cap=document.getElementById('cap');
+const C={l1:0xe6b800,l2:0x2e9e44,l3:0xd8432f,pen:0x9acd32,n:0x3b7be0,sec:0x2b2b2b,sip:0x262626,gnd:0x9acd32};
+const X=[-220,-150,-80],PH=['A','B','C'],LN=['L1','L2','L3'],PC=[C.l1,C.l2,C.l3];
+const tx=i=>105+(i-1)*14; // клемма счётчика / ИКК
+const SFX=[132,150,168];
+
+const STEPS=['Все детали и провода','Шаг 1. Аппараты и кабель-каналы на местах, проводов пока нет','Шаг 2. QF1 → ТТ: клеммы 2, 4, 6 на Л1 своих фаз','Шаг 3. ТТ → выходные зажимы: Л2 на L1, L2, L3','Шаг 4. Токовые цепи: И1 и И2 каждого ТТ через ИКК на клеммы 1, 3, 4, 6, 7, 9','Шаг 5. Напряжение: отпайки → SF → ИКК → клеммы 2, 5, 8; ноль от PEN на клемму 10','Шаг 6. Заземление: шина PEN → болт корпуса → дверь','Шаг 7. На месте: ввод от РУНН на QF1, выход на СИП'];
+
+// ---------- детали ----------
+const P={
+ cabinet:{n:'Корпус шкафа',k:'Корпус',d:'Металлический уличный корпус IP54, примерно 800×600×250 мм. Кабели заходят только снизу через сальники, сверху козырёк. Корпус заземлён болтом на шину PEN, дверь — гибкой перемычкой 6 мм².'},
+ door:{n:'Дверь шкафа',k:'Корпус',d:'Наружная дверь с замком и окном напротив счётчика. Заземляется гибкой перемычкой 6 мм² на болт корпуса: петли заземлением не считаются.'},
+ qf1:{n:'QF1 — автомат 200 А',k:'Защита',d:'Автоматический выключатель в литом корпусе, 3 полюса, 200 А, отключающая способность не ниже 15 кА. Защищает линию к потребителю от перегрузки и короткого замыкания. Сверху клеммы 1, 3, 5 — ввод от РУНН, снизу 2, 4, 6 — к трансформаторам тока.'},
+ ct0:{n:'ТТ фазы A (L1)',k:'Трансформатор тока',d:'Трансформатор тока 200/5 А, класс 0,5S. Силовой провод идёт от Л1 (сверху, к QF1) к Л2 (снизу, к выходу). Вторичная обмотка И1–И2 даёт 5 А при 200 А в линии и идёт через ИКК на счётчик.'},
+ ct1:{n:'ТТ фазы B (L2)',k:'Трансформатор тока',d:'Трансформатор тока 200/5 А, класс 0,5S. Л1 — сверху, к QF1; Л2 — снизу, к выходу. Вторичная обмотка И1–И2 идёт через ИКК на клеммы 4 и 6 счётчика.'},
+ ct2:{n:'ТТ фазы C (L3)',k:'Трансформатор тока',d:'Трансформатор тока 200/5 А, класс 0,5S. Л1 — сверху, к QF1; Л2 — снизу, к выходу. Вторичная обмотка И1–И2 идёт через ИКК на клеммы 7 и 9 счётчика.'},
+ out0:{n:'Выходной зажим L1',k:'Силовая клемма',d:'Сверху приходит провод 70 мм² от Л2 ТТ фазы A, снизу подключается фазная жила СИП-2 через алюмомедный наконечник.'},
+ out1:{n:'Выходной зажим L2',k:'Силовая клемма',d:'Сверху — провод от Л2 ТТ фазы B, снизу — жила СИП-2 фазы L2.'},
+ out2:{n:'Выходной зажим L3',k:'Силовая клемма',d:'Сверху — провод от Л2 ТТ фазы C, снизу — жила СИП-2 фазы L3.'},
+ pen:{n:'Шина PEN',k:'Ноль и защита',d:'Медная шина на изоляторах. На неё приходят PEN вводного кабеля и PEN линии СИП, от неё идут ноль счётчика (через ИКК) и провод на болт заземления корпуса.'},
+ bolt:{n:'Болт заземления корпуса',k:'Заземление',d:'Болт со знаком заземления на корпусе. Соединён с шиной PEN, от него гибкая перемычка 6 мм² идёт на дверь.'},
+ sf:{n:'SF — защита цепей напряжения',k:'Защита',d:'Трёхполюсный автомат 2–6 А (или предохранители — как требуют ТУ). Защищает тонкие провода цепей напряжения счётчика от короткого замыкания. Сверху — от отпаек, снизу — в ИКК.'},
+ meter:{n:'Счётчик PI',k:'Учёт',d:'Трёхфазный счётчик трансформаторного включения 3×230/400 В, 5(10) А, класс 0,5S. Показания умножаются на 40 (200/5). Клеммы: 1-2-3 — фаза A (И1, U, И2), 4-5-6 — фаза B, 7-8-9 — фаза C, 10-11 — ноль.'},
+ ikk:{n:'ИКК — испытательная коробка',k:'Учёт',d:'Через неё идут все цепи счётчика. В ней закорачивают токовые цепи и размыкают цепи напряжения, чтобы снять или проверить счётчик, не отключая потребителя. Пломбируется сетевой компанией.'},
+ mc:{n:'Отсек учёта',k:'Учёт',d:'Отдельный отсек с дверцей, окном для снятия показаний и местом под пломбу. Внутри SF, счётчик и ИКК.'},
+ ch:{n:'Кабель-каналы',k:'Монтаж',d:'Перфорированные кабель-каналы: горизонтальный между QF1 и ТТ, вертикальный по краю отсека учёта, нижний под ИКК. Внутри идут только провода вторичных цепей; силовые провода в каналы не кладут.'},
+ gin:{n:'Сальник ввода',k:'Ввод',d:'Ввод кабеля от шин РУНН 0,4 кВ трансформаторной подстанции: жилы L1, L2, L3 и PEN. Подключается на месте, без напряжения, персоналом с допуском.'},
+ gout:{n:'Сальник выхода на СИП',k:'Выход',d:'Выход линии СИП-2 4×70 к вводному автомату QF2 160 А потребителя.'}
+};
+
+// ---------- провода ----------
+const W=[];
+const add=(o)=>W.push(o);
+X.forEach((x,p)=>{
+ add({id:'q'+p,m:LN[p],n:'QF1 → ТТ '+PH[p],s:'ПуГВ 70 мм², медь',c:PC[p],st:2,r:6,f:'qf1',ft:'клемма '+(2+2*p),t:'ct'+p,tt:'Л1',pts:[[x,165,60],[x,95,60]]});
+ add({id:'o'+p,m:LN[p],n:'ТТ '+PH[p]+' → выход '+LN[p],s:'ПуГВ 70 мм², медь',c:PC[p],st:3,r:6,f:'ct'+p,ft:'Л2',t:'out'+p,tt:'сверху',pts:[[x,25,60],[x,-40,60]]});
+});
+let k=0;const lane=()=>((k++)-6)*2.3;
+X.forEach((x,p)=>[0,1].forEach(j=>{
+ const d=lane(),yT=j?48:72,sx=x+34+j*6,term=1+3*p+2*j;
+ add({id:'i'+p+j,m:PH[p]+'-И'+(j+1),n:'Токовая цепь '+PH[p]+'-И'+(j+1),s:'ПуГВ 2,5 мм², медь',c:C.sec,st:4,r:2.2,f:'ct'+p,ft:'И'+(j+1),t:'ikk',tt:'клемма '+term+' (низ)',
+  pts:[[x+28,yT,30],[sx,yT,30],[sx,130+d,25],[50+d,130+d,25],[50+d,-300+d,25],[tx(term),-300+d,25],[tx(term),-200,25]]});
+ add({id:'im'+p+j,m:PH[p]+'-И'+(j+1),n:'ИКК → счётчик, клемма '+term,s:'ПуГВ 2,5 мм², медь',c:C.sec,st:4,r:2.2,f:'ikk',ft:'клемма '+term+' (верх)',t:'meter',tt:'клемма '+term,pts:[[tx(term),-100,25],[tx(term),25,25]]});
+}));
+X.forEach((x,p)=>{
+ const d=lane(),term=2+3*p;
+ add({id:'u'+p,m:'U'+PH[p],n:'Отпайка фазы '+PH[p]+' → SF',s:'ПуГВ 1,5 мм², медь',c:PC[p],st:5,r:1.8,f:'q'+p,ft:'отпайка на проводе QF1 → ТТ',fw:1,t:'sf',tt:'полюс '+(p+1)+' (верх)',
+  pts:[[x,155,60],[x+8,155,60],[x+8,130+d,25],[50+d,130+d,25],[50+d,385,25],[SFX[p],385,35],[SFX[p],365,35]]});
+});
+X.forEach((x,p)=>{
+ const d=lane(),term=2+3*p;
+ add({id:'us'+p,m:'U'+PH[p],n:'SF → ИКК, клемма '+term,s:'ПуГВ 1,5 мм², медь',c:PC[p],st:5,r:1.8,f:'sf',ft:'полюс '+(p+1)+' (низ)',t:'ikk',tt:'клемма '+term+' (низ)',
+  pts:[[SFX[p],275,35],[SFX[p],262,35],[50+d,262,25],[50+d,-300+d,25],[tx(term),-300+d,25],[tx(term),-200,25]]});
+ add({id:'um'+p,m:'U'+PH[p],n:'ИКК → счётчик, клемма '+term,s:'ПуГВ 1,5 мм², медь',c:PC[p],st:5,r:1.8,f:'ikk',ft:'клемма '+term+' (верх)',t:'meter',tt:'клемма '+term,pts:[[tx(term),-100,25],[tx(term),25,25]]});
+});
+{const d=lane();
+ add({id:'nn',m:'N',n:'Ноль: шина PEN → ИКК',s:'ПуГВ 2,5 мм², медь',c:C.n,st:5,r:2.2,f:'pen',ft:'правый конец',t:'ikk',tt:'клемма 10 (низ)',pts:[[-110,-160,30],[50+d,-160,25],[50+d,-300+d,25],[tx(10),-300+d,25],[tx(10),-200,25]]});
+ add({id:'nm',m:'N',n:'ИКК → счётчик, клемма 10',s:'ПуГВ 2,5 мм², медь',c:C.n,st:5,r:2.2,f:'ikk',ft:'клемма 10 (верх)',t:'meter',tt:'клемма 10',pts:[[tx(10),-100,25],[tx(10),25,25]]});}
+add({id:'g1',m:'PE',n:'Шина PEN → болт корпуса',s:'ПуГВ 6 мм² (по проекту), ж/з',c:C.gnd,st:6,r:3,f:'pen',ft:'болт шины',t:'bolt',tt:'',pts:[[-190,-170,30],[-190,-230,10]]});
+add({id:'g2',m:'PE',n:'Перемычка корпус → дверь',s:'ПуГВ 6 мм², гибкий, ж/з',c:C.gnd,st:6,r:3,f:'bolt',ft:'',t:'door',tt:'болт на двери',pts:[[-190,-230,10],[-290,-230,10],[-290,-230,244]]});
+[[-261,355,0],[-268,365,1],[-275,375,2]].forEach(([rx,hy,p])=>add({id:'in'+p,m:LN[p],n:'Ввод от РУНН, жила '+LN[p],s:'кабель по проекту',c:PC[p],st:7,r:6,f:'gin',ft:'',t:'qf1',tt:'клемма '+(1+2*p),pts:[[rx,-440,60],[rx,hy,60],[X[p],hy,60],[X[p],295,60]]}));
+add({id:'inp',m:'PEN',n:'Ввод от РУНН, жила PEN',s:'кабель по проекту',c:C.pen,st:7,r:6,f:'gin',ft:'',t:'pen',tt:'левый конец',pts:[[-254,-440,60],[-254,-175,60],[-254,-160,36]]});
+[[-120,-60],[-110,-50],[-100,-40]].forEach(([hy,rx],p)=>add({id:'sip'+p,m:LN[p],n:'СИП-2, фазная жила '+LN[p],s:'СИП-2 4×70, алюминий',c:C.sip,st:7,r:6.5,f:'out'+p,ft:'снизу, алюмомедный наконечник',t:'gout',tt:'',pts:[[X[p],-80,60],[X[p],hy,60],[rx,hy,60],[rx,-440,60]]}));
+add({id:'sipn',m:'PEN',n:'СИП-2, нулевая жила PEN',s:'СИП-2 4×70, алюминий',c:0x4a4a4a,st:7,r:6.5,f:'pen',ft:'',t:'gout',tt:'',pts:[[-120,-170,30],[-120,-380,40],[-70,-380,60],[-70,-440,60]]});
+
+const WD={q:'Силовой провод фазы. Проходит поверх кабель-канала, не внутри. Наконечники опрессованы, болты затянуты моментом из паспорта.',o:'Силовой провод от Л2 трансформатора тока к выходному зажиму своей фазы.',i:'Провод вторичной цепи ТТ. С одинаковыми маркерами на обоих концах уходит в горизонтальный канал, спускается по вертикальному и выходит из нижнего канала к своей клемме ИКК.',im:'Короткий провод от верхней клеммы ИКК прямо вверх в клемму счётчика с тем же номером.',u:'Тонкий провод от зажима-отпайки на силовом проводе. Через каналы поднимается к верхнему полюсу SF.',us:'С нижнего полюса SF через вертикальный и нижний каналы к ИКК.',um:'Короткий провод от верхней клеммы ИКК в клемму напряжения счётчика.',n:'Ноль для счётчика: от шины PEN через каналы в ИКК.',nm:'Короткий провод от ИКК в нулевую клемму счётчика.',g:'Защитное заземление: корпус и дверь соединяются с шиной PEN.',in:'Жила вводного кабеля от шин РУНН. Подключается на месте, без напряжения.',sip:'Жила самонесущего провода. Алюминий подключается только через алюмомедный наконечник.'};
+const wdesc=w=>{const key=w.id.replace(/\d+$/,'');return WD[{nn:'n',inp:'in',sipn:'sip'}[key]||key]||''};
+
+// ---------- 3D ----------
+if(!window.THREE||!THREE.OrbitControls||!(()=>{try{return !!document.createElement('canvas').getContext('webgl')}catch(e){return false}})()){document.getElementById('err').style.display='grid';cap.style.display='none'}
+else{
+const scene=new THREE.Scene();
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(2,devicePixelRatio));
+view.prepend(renderer.domElement);
+const cam=new THREE.PerspectiveCamera(32,1,10,20000);
+const ctr=new THREE.OrbitControls(cam,renderer.domElement);
+ctr.enableDamping=true;ctr.dampingFactor=.08;ctr.minDistance=250;ctr.maxDistance=4000;
+scene.add(new THREE.HemisphereLight(0xffffff,0x334048,.75));
+const dl=new THREE.DirectionalLight(0xffffff,.85);dl.position.set(600,900,1400);scene.add(dl);
+const dl2=new THREE.DirectionalLight(0xbcd4ff,.3);dl2.position.set(-900,-200,600);scene.add(dl2);
+
+const pickables=[],partMeshes={},wireObjs={};
+const mat=(c,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.6,metalness:.08},o));
+function reg(m,id,kind){m.userData={id,kind};m.userData.base={op:m.material.opacity,tr:m.material.transparent};pickables.push(m);(kind==='part'?(partMeshes[id]=partMeshes[id]||[]):(wireObjs[id]=wireObjs[id]||[])).push(m);return m}
+function box(id,w,h,d,x,y,z,c,o){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c,o));m.position.set(x,y,z);scene.add(m);return reg(m,id,'part')}
+function cyl(id,r,h,x,y,z,c,rotX,o){const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,24),mat(c,o));m.position.set(x,y,z);if(rotX)m.rotation.x=Math.PI/2;scene.add(m);return reg(m,id,'part')}
+
+// корпус
+const G=0xc8cbc6;
+box('cabinet',600,800,4,0,0,-12,G);
+box('cabinet',4,800,250,-302,0,113,G);box('cabinet',4,800,250,302,0,113,G);
+box('cabinet',608,4,250,0,402,113,G);box('cabinet',608,4,250,0,-402,113,G);
+box('cabinet',640,8,290,0,412,125,0xb4b8b3); // козырёк
+box('cabinet',560,760,3,0,0,-6,0xaeb3b6,{metalness:.45,roughness:.45}); // монтажная панель
+const door=box('door',608,808,4,0,0,252,0x9aa1a4,{transparent:true,opacity:.18,depthWrite:false});
+door.visible=false;
+// отсек учёта
+const mcG=new THREE.EdgesGeometry(new THREE.BoxGeometry(260,760,210));
+const mcL=new THREE.LineSegments(mcG,new THREE.LineDashedMaterial({color:0xf2c200,dashSize:12,gapSize:8}));mcL.computeLineDistances();mcL.position.set(160,0,105);scene.add(mcL);
+box('mc',260,760,2,160,0,-3,0x8f979c,{transparent:true,opacity:.35,depthWrite:false});
+// QF1
+box('qf1',210,130,100,-150,230,50,0x2b2f33);
+box('qf1',34,56,24,-150,230,112,0x55595e);
+box('qf1',80,18,2,-150,272,101,0xe9e9e9);
+// ТТ, выходы
+X.forEach((x,p)=>{box('ct'+p,56,70,50,x,60,25,0xd9d6cc);cyl('ct'+p,15,52,x,60,26,0x8c8878,true);box('out'+p,40,40,40,x,-60,20,0x8e959b)});
+// шина PEN
+box('pen',160,20,10,-190,-160,30,0xb87333,{metalness:.75,roughness:.35});
+cyl('pen',7,24,-260,-160,14,0xc0392b,true);cyl('pen',7,24,-120,-160,14,0xc0392b,true);
+cyl('bolt',9,12,-190,-230,6,0xcfa84a,true,{metalness:.8,roughness:.3});
+// отсек учёта: SF, счётчик, ИКК
+box('sf',54,90,70,150,320,35,0xf2f2f0);box('sf',40,14,10,150,320,74,0x2c6fd6);
+box('meter',170,230,70,175,140,35,0xe9e9e4);
+box('meter',96,32,2,175,205,71,0x203a38,{emissive:0x0d2b26});
+box('meter',170,40,4,175,45,72,0xcfcfc6);
+box('ikk',170,100,40,175,-150,20,0xd8d8cf);
+for(let i=1;i<=11;i++)box('ikk',8,60,6,tx(i),-150,42,0x8a8a80);
+// каналы
+const chM={transparent:true,opacity:.28,depthWrite:false};
+box('ch',320,30,50,-120,130,25,0x8a9196,chM);box('ch',30,660,50,50,30,25,0x8a9196,chM);box('ch',245,30,50,157,-300,25,0x8a9196,chM);
+// сальники
+cyl('gin',26,24,-262,-404,60,0x222628);cyl('gout',30,24,-58,-404,60,0x222628);
+
+// провода
+const brass=0xc9a44a;
+W.forEach(w=>{
+ const path=new THREE.CurvePath();let len=0;
+ for(let i=1;i<w.pts.length;i++){const a=new THREE.Vector3(...w.pts[i-1]),b=new THREE.Vector3(...w.pts[i]);path.add(new THREE.LineCurve3(a,b));len+=a.distanceTo(b)}
+ const tube=new THREE.Mesh(new THREE.TubeGeometry(path,Math.min(400,Math.ceil(len/4)),w.r,10,false),mat(w.c,{roughness:.5}));
+ scene.add(tube);reg(tube,w.id,'wire');
+ [w.pts[0],w.pts[w.pts.length-1]].forEach(pt=>{const s=new THREE.Mesh(new THREE.SphereGeometry(w.r*1.35+1.5,14,10),mat(brass,{metalness:.7,roughness:.35}));s.position.set(...pt);scene.add(s);reg(s,w.id,'wire')});
+ w.obj=wireObjs[w.id];
+});
+
+// подписи
+const LB=[['qf1','QF1 200 А',[-150,300,110]],['ct0','ТТ A',[-220,100,60]],['ct1','ТТ B',[-150,100,60]],['ct2','ТТ C',[-80,100,60]],['out1','Выходы L1 L2 L3',[-150,-20,50]],['pen','Шина PEN',[-190,-135,40]],['bolt','Болт корпуса',[-190,-255,20]],['sf','SF',[150,380,80]],['meter','Счётчик',[175,262,80]],['ikk','ИКК',[175,-92,50]],['ch','Каналы',[-250,130,60]],['gin','Ввод от РУНН',[-262,-430,60]],['gout','Выход на СИП',[-58,-430,60]]];
+const MINOR=['ch','bolt'],SHORT={ct0:'A',ct1:'B',ct2:'C',out1:'Выходы'};const narrow=matchMedia('(max-width:600px)');
+const tagEls=LB.map(([id,t,pos])=>{const e=document.createElement('button');e.className='tag'+(MINOR.includes(id)?' minor':'');e.type='button';e.dataset.full=t;e.dataset.short=SHORT[id]||t;e.textContent=narrow.matches?e.dataset.short:t;e.onclick=()=>select(id,'part',true);tagsEl.append(e);return{e,id,v:new THREE.Vector3(...pos)}});
+
+narrow.addEventListener&&narrow.addEventListener('change',()=>tagEls.forEach(o=>o.e.textContent=narrow.matches?o.e.dataset.short:o.e.dataset.full));
+const sbar=document.getElementById('sbar');document.getElementById('smore').onclick=()=>info.scrollIntoView({behavior:'smooth',block:'start'});
+// ---------- состояние ----------
+let step=0,sel=null,selKind=null,labels=true;
+const stepsEl=document.getElementById('steps');
+STEPS.forEach((_,i)=>{const b=document.createElement('button');b.textContent=i?i:'Все';b.setAttribute('aria-pressed',i===0);b.onclick=()=>{step=i;[...stepsEl.children].forEach((c,j)=>c.setAttribute('aria-pressed',j===i));apply()};stepsEl.append(b)});
+const wireVis=w=>step===0||w.st<=step;
+
+function setLook(m,mode){ // mode: norm | sel | rel | dim | cur
+ const M=m.material,b=m.userData.base;
+ M.emissive=M.emissive||new THREE.Color();
+ if(!M.userData.e0)M.userData.e0=M.emissive.clone();
+ M.emissive.copy(M.userData.e0);M.opacity=b.op;M.transparent=b.tr;
+ if(mode==='sel')M.emissive.setHex(0x6a4c00);
+ else if(mode==='rel'||mode==='cur')M.emissive.setHex(0x3a2a00);
+ else if(mode==='dim'){M.transparent=true;M.opacity=Math.min(b.op,.16)}
+ M.needsUpdate=true;
+}
+function rel(){ // связанные детали и провода
+ const parts=new Set(),wires=new Set();
+ if(selKind==='part'){W.forEach(w=>{if(w.f===sel||w.t===sel){wires.add(w.id);parts.add(w.f);parts.add(w.t)}})}
+ else if(selKind==='wire'){const w=W.find(x=>x.id===sel);wires.add(w.id);parts.add(w.f);parts.add(w.t);if(w.fw)wires.add(w.f);W.forEach(x=>{if(x.f===w.id)wires.add(x.id)})}
+ return{parts,wires};
+}
+function apply(){
+ const r=rel();
+ Object.entries(partMeshes).forEach(([id,ms])=>ms.forEach(m=>{
+  let mode='norm';
+  if(sel){mode=(selKind==='part'&&id===sel)?'sel':r.parts.has(id)?'rel':(['cabinet','mc','ch','door'].includes(id)?'norm':'dim')}
+  setLook(m,mode)}));
+ W.forEach(w=>w.obj.forEach(m=>{
+  m.visible=wireVis(w);let mode='norm';
+  if(sel)mode=(selKind==='wire'&&w.id===sel)?'sel':r.wires.has(w.id)?'rel':'dim';
+  else if(step>0&&w.st===step)mode='cur';
+  else if(step>0)mode='dim';
+  setLook(m,mode)}));
+ tagEls.forEach(t=>t.e.classList.toggle('on',t.id===sel));
+ sbar.classList.toggle('on',!!sel);document.getElementById('sname').textContent=sel?pname(sel):'';
+ cap.innerHTML='<b>'+(step?'Шаг '+step:'Сборка целиком')+'</b> · '+esc(STEPS[step].replace(/^Шаг \d+\. /,''));
+ renderInfo();
+}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hex=c=>'#'+c.toString(16).padStart(6,'0');
+const pname=id=>P[id]?P[id].n:(W.find(w=>w.id===id)||{}).n||id;
+function wbtn(w){return '<button data-w="'+w.id+'"><span class="sw" style="background:'+hex(w.c)+'"></span><span><b>'+esc(w.m)+'</b> · '+esc(w.n)+'</span><small>'+esc(pname(w.f)+(w.ft?' ('+w.ft+')':''))+' → '+esc(pname(w.t)+(w.tt?' ('+w.tt+')':''))+(wireVis(w)?'':' · появится на шаге '+w.st)+'</small></button>'}
+function renderInfo(){
+ let h='';
+ if(!sel){
+  h='<span class="kind">Как пользоваться</span><h2>Нажмите на любую деталь или провод</h2><p>Здесь появится, что это за деталь, для чего она и какие провода к ней подходят. Кнопки «Шаг сборки» показывают шкаф по этапам, как в инструкции: провода текущего шага подсвечены.</p><h3>Детали</h3><div class="lst">'+
+  ['qf1','ct0','ct1','ct2','out0','out1','out2','pen','bolt','sf','meter','ikk','ch','gin','gout','door'].map(id=>'<button data-p="'+id+'"><span class="sw" style="background:#9aa6ad"></span><span>'+esc(P[id].n)+'</span><small>'+esc(P[id].k)+'</small></button>').join('')+'</div>';
+ }else if(selKind==='part'){
+  const p=P[sel],ws=W.filter(w=>w.f===sel||w.t===sel);
+  h='<span class="kind">'+esc(p.k)+'</span><h2>'+esc(p.n)+'</h2><p>'+esc(p.d)+'</p>';
+  if(/^ct/.test(sel))h+='<div class="warn">Нельзя размыкать цепь И1–И2 под нагрузкой: на разомкнутых выводах появляется опасное напряжение. Работы со счётчиком — только после закоротки в ИКК.</div>';
+  h+='<h3>'+(ws.length?'Подключено ('+ws.length+')':'Провода к детали не подключаются')+'</h3><div class="lst">'+ws.map(wbtn).join('')+'</div>';
+ }else{
+  const w=W.find(x=>x.id===sel);
+  h='<span class="kind">Провод · шаг '+w.st+'</span><h2>'+esc(w.n)+'</h2><dl class="kv"><dt>Маркер</dt><dd><b>'+esc(w.m)+'</b> на обоих концах</dd><dt>Провод</dt><dd>'+esc(w.s)+'</dd><dt>Откуда</dt><dd>'+esc(pname(w.f))+(w.ft?' — '+esc(w.ft):'')+'</dd><dt>Куда</dt><dd>'+esc(pname(w.t))+(w.tt?' — '+esc(w.tt):'')+'</dd></dl><p>'+esc(wdesc(w))+'</p><h3>Концы провода</h3><div class="lst">'+
+  [w.f,w.t].map(id=>P[id]?'<button data-p="'+id+'"><span class="sw" style="background:#9aa6ad"></span><span>'+esc(P[id].n)+'</span><small>'+esc(P[id].k)+'</small></button>':wbtn(W.find(x=>x.id===id))).join('')+'</div>';
+  const taps=W.filter(x=>x.f===w.id);if(taps.length)h+='<h3>Отпайки с этого провода</h3><div class="lst">'+taps.map(wbtn).join('')+'</div>';
+ }
+ if(sel)h+='<button class="chip" id="clr" style="align-self:flex-start">Снять выбор</button>';
+ info.innerHTML=h;
+}
+info.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='clr')return select(null);if(b.dataset.p)select(b.dataset.p,'part',true);if(b.dataset.w)select(b.dataset.w,'wire',true)});
+function select(id,kind,fly){sel=id;selKind=id?kind:null;apply();if(fly&&id)focusOn(id,kind)}
+
+// ---------- камера ----------
+const VIEWS={iso:[[900,420,1500],[0,0,100]],front:[[0,0,1900],[0,0,100]],meter:[[520,80,1050],[165,40,40]],ct:[[-150,120,820],[-150,40,40]]};
+let tw=null;
+function fly(pos,tgt){tw={t0:performance.now(),p0:cam.position.clone(),q0:ctr.target.clone(),p1:new THREE.Vector3(...pos),q1:new THREE.Vector3(...tgt)}}
+function focusOn(id,kind){
+ const ms=kind==='part'?partMeshes[id]:wireObjs[id];if(!ms)return;
+ const bb=new THREE.Box3();ms.forEach(m=>bb.expandByObject(m));const c=bb.getCenter(new THREE.Vector3()),s=bb.getSize(new THREE.Vector3()).length();
+ const dir=cam.position.clone().sub(ctr.target).normalize();const d=Math.max(380,s*2.2)*(cam.aspect<.8?1.8:1);
+ fly(c.clone().add(dir.multiplyScalar(d)).toArray(),c.toArray());
+}
+document.getElementById('views').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;[...b.parentNode.children].forEach(c=>c.setAttribute('aria-pressed',c===b));fly(...VIEWS[b.dataset.v])});
+cam.position.set(...VIEWS.iso[0]);ctr.target.set(...VIEWS.iso[1]);
+const tD=document.getElementById('tDoor'),tL=document.getElementById('tLab');
+tD.onclick=()=>{door.visible=!door.visible;tD.setAttribute('aria-pressed',door.visible)};
+tL.onclick=()=>{labels=!labels;tL.setAttribute('aria-pressed',labels);tagsEl.style.display=labels?'':'none'};
+
+// ---------- выбор мышью ----------
+const ray=new THREE.Raycaster(),mv=new THREE.Vector2();
+function hit(ev){
+ const r=renderer.domElement.getBoundingClientRect();mv.set(((ev.clientX-r.left)/r.width)*2-1,-((ev.clientY-r.top)/r.height)*2+1);
+ ray.setFromCamera(mv,cam);
+ const hs=ray.intersectObjects(pickables,false).filter(h=>h.object.visible&&!(h.object.userData.id==='door'));
+ if(!hs.length)return null;
+ const bg=['cabinet','mc','ch'];
+ const pref=hs.find(h=>!bg.includes(h.object.userData.id));
+ return pref&&pref.distance<hs[0].distance+80?pref.object.userData:hs[0].object.userData;
+}
+let down=null;
+renderer.domElement.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY]});
+renderer.domElement.addEventListener('pointerup',e=>{if(!down)return;const mvd=Math.hypot(e.clientX-down[0],e.clientY-down[1]);down=null;if(mvd>6)return;const u=hit(e);if(!u||u.id==='cabinet')return select(null);select(u.id,u.kind)});
+let lastMove=0;
+renderer.domElement.addEventListener('pointermove',e=>{
+ if(e.pointerType!=='mouse'||e.buttons)return;const now=performance.now();if(now-lastMove<50)return;lastMove=now;
+ const u=hit(e);if(!u||u.id==='cabinet'){tip.style.display='none';renderer.domElement.style.cursor='';return}
+ const r=view.getBoundingClientRect();tip.textContent=pname(u.id);tip.style.display='block';tip.style.left=(e.clientX-r.left+14)+'px';tip.style.top=(e.clientY-r.top+12)+'px';renderer.domElement.style.cursor='pointer';
+});
+renderer.domElement.addEventListener('pointerleave',()=>{tip.style.display='none'});
+
+// ---------- цикл ----------
+function size(){const w=view.clientWidth,h=view.clientHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.fov=w/h<.8?42:32;cam.updateProjectionMatrix()}
+const ro=new ResizeObserver(size);ro.observe(view);size();
+const tmp=new THREE.Vector3();
+function loop(t){
+ if(tw){const k=Math.min(1,(t-tw.t0)/650),e=k<.5?2*k*k:1-(-2*k+2)**2/2;cam.position.lerpVectors(tw.p0,tw.p1,e);ctr.target.lerpVectors(tw.q0,tw.q1,e);if(k>=1)tw=null}
+ ctr.update();renderer.render(scene,cam);
+ if(labels){const w=view.clientWidth,h=view.clientHeight;tagEls.forEach(o=>{tmp.copy(o.v).project(cam);const vis=tmp.z<1&&Math.abs(tmp.x)<1.05&&Math.abs(tmp.y)<1.05;o.e.style.display=vis?'':'none';if(vis){o.e.style.left=((tmp.x+1)/2*w)+'px';o.e.style.top=((1-tmp.y)/2*h)+'px'}})}
+ requestAnimationFrame(loop);
+}
+apply();requestAnimationFrame(loop);
+}
+}
+</script>
+</body>
+</html>
